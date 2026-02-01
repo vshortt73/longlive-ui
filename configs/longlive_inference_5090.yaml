@@ -1,0 +1,71 @@
+# LongLive inference config optimized for RTX 5090 (32GB VRAM)
+#
+# Key optimizations vs default:
+#   - Resolution: 320x576 (vs 480x832) — 46% fewer pixels, ~halves KV cache + activations
+#   - Quantization: INT8 weight-only — halves generator model VRAM (~2.6GB → ~1.3GB)
+#   - local_attn_size: 8 (vs 12) — 33% smaller KV cache window
+#   - num_output_frames: 81 (vs 120) — conservative frame count for first test
+#
+# Estimated VRAM budget:
+#   Generator (INT8):     ~1.3 GB
+#   LoRA adapter:         ~0.3 GB
+#   VAE:                  ~0.3 GB
+#   KV cache (8 frames):  ~0.9 GB  (8 * 720 tokens * 30 layers * 2 * 12 * 128 * 2 bytes)
+#   Cross-attn cache:     ~0.09 GB
+#   Text encoder:         ~0 GB (offloaded in low_memory mode)
+#   Working memory:       ~8-12 GB (activations, intermediates)
+#   CUDA overhead:        ~1-2 GB
+#   Total estimate:       ~12-17 GB (well within 32GB)
+#
+# If this works, try increasing:
+#   1. num_output_frames: 120 (default)
+#   2. local_attn_size: 12 (default)
+#   3. height: 480, width: 832 (default resolution)
+#   4. quantization: null (remove quantization)
+
+# Resolution — 320x576 (latent: 40x72, patched: 20x36, frame_seq_length=720)
+height: 320
+width: 576
+
+# Architecture
+denoising_step_list:
+- 1000
+- 750
+- 500
+- 250
+warp_denoising_step: true
+num_frame_per_block: 3
+model_name: Wan2.1-T2V-1.3B
+model_kwargs:
+  local_attn_size: 8
+  timestep_shift: 5.0
+  sink_size: 3
+
+# Quantization — INT8 weight-only via torchao
+quantization: int8
+
+# VRAM profiling — enable to see memory usage at each stage
+vram_profile: true
+
+# Inference
+data_path: longlive_models/prompts/vidprom_filtered_extended.txt
+output_folder: videos/5090
+inference_iter: 0
+num_output_frames: 81
+use_ema: false
+seed: 0
+num_samples: 1
+save_with_index: true
+global_sink: true
+context_noise: 0
+
+generator_ckpt: longlive_models/models/longlive_base.pt
+lora_ckpt: longlive_models/models/lora.pt
+
+adapter:
+  type: "lora"
+  rank: 256
+  alpha: 256
+  dropout: 0.0
+  dtype: "bfloat16"
+  verbose: false

@@ -1,0 +1,11 @@
+videos/
+wan_models/
+longlive_models/
+__pycache__/
+*.pyc
+*.pyo
+venv/
+*.egg-info/
+.DS_Store
+*.log
+.env
